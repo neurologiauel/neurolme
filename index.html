@@ -167,7 +167,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
 
   <section class="card">
     <h2><span class="n">7</span>Receita para colar no sistema do hospital</h2>
-    <p class="sub">Quantidades iguais às da LME. Confira antes de assinar.</p>
+    <p class="sub">Quantidade para 1 mês (a Regional não aceita a quantidade semestral). Na titulação, vai a maior quantidade mensal da LME. Confira antes de assinar.</p>
     <pre class="rx" id="rx"></pre>
     <button class="btn sec" id="copyRx" style="width:auto">Copiar receita</button>
   </section>
@@ -579,6 +579,147 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
     return await doc.save({ useObjectStreams: false });
   }
 
+
+  // ---------- Síndrome de Guillain-Barré: Relatório Específico (SESA-PR 10/2022) e TER ----------
+  async function fillRelSGB(PDFLib, bytes, d) {
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const doc = await PDFDocument.load(bytes);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const [p1, p2] = doc.getPages(); const H = p1.getHeight();
+    const w1 = mkWriter(p1, font, H), w2 = mkWriter(p2, font, H); const p = d.prot;
+    const X1 = (x, t) => p1.drawText('X', { x: x + 3.8, y: H - t - 7.6, size: 8.5, font });
+    const X2 = (x, t) => p2.drawText('X', { x: x + 3.8, y: H - t - 7.6, size: 8.5, font });
+    w1.fit(93, 92, d.paciente.nome, 440, 9);
+    if (p.inicio) { const [y, m, dd] = p.inicio.split('-'); w1.text(222, 108, dd, 9); w1.text(275, 108, m, 9); w1.text(325, 108, y, 9); }
+    if (d.paciente.sexo === 'M') X1(398.9, 108.1); if (d.paciente.sexo === 'F') X1(470.9, 108.1);
+    w1.fit(86, 124, d.paciente.cns, 200, 9);
+    if (p.peso) w1.text(332, 124, `${p.peso} kg`, 9);
+    X1(85.4, 168.8);
+    if (p.essFraq) X1(59.8, 256.6); if (p.essReflexo) X1(59.8, 288.8);
+    [['sProg', 256.6], ['sSim', 268.1], ['sSens', 290.0], ['sNc', 301.5], ['sDor', 323.3], ['sAuto', 334.8], ['sFebre', 346.1]].forEach(([k, t]) => { if (p[k]) X1(300.5, t); });
+    if (p.liqProt) X1(300.5, 416.4); if (p.liqCel) X1(300.5, 428.0);
+    [['eVc', 491.1], ['eBloq', 512.9], ['eLat', 545.1], ['eOndaF', 566.9]].forEach(([k, t]) => { if (p[k]) X1(300.5, t); });
+    if (p.semExcl) X1(59.8, 622.4);
+    const hg = { '3': 740.0, '4': 751.5, '5': 763.0 }[p.hughes]; if (hg) X1(59.8, hg);
+    if (p.semanas != null && p.semanas < 8) X2(59.8, 91.5);
+    X2(p.etapa === '2' ? 359.3 : 359.8, p.etapa === '2' ? 158.4 : 146.9);
+    if (d.paciente.idade != null && d.paciente.idade < 18) X2(59.8, 197.6);
+    const esp = { amsan: [59.8, 250.9], aman: [59.8, 375.7], mf: [59.8, 524.2] }[p.formaK]; if (esp) X2(esp[0], esp[1]);
+    if (p.declaraCI) X2(59.8, 694.4);
+    w2.fit(165, 743, d.medico.nome, 230, 8.5);
+    w2.fit(427, 743, d.medico.crm, 60, 8.5);
+    w2.text(510, 743, d.medico.uf || 'PR', 8.5);
+    if (d.dataSolicitacao) { const [y, m, dd] = d.dataSolicitacao.split('-'); w2.text(436, 760, dd, 8.5); w2.text(463, 760, m, 8.5); w2.text(487, 760, y, 8.5); }
+    return await doc.save({ useObjectStreams: false });
+  }
+  async function fillTerSGB(PDFLib, bytes, d) {
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const doc = await PDFDocument.load(bytes);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.getPages()[0]; const H = page.getHeight(); const w = mkWriter(page, font, H);
+    w.fit(80, 97, d.paciente.nome, 455, 10);
+    w.fit(94, 157, d.medico.nome, 435, 10);
+    w.text(92, 503, d.local || 'Londrina - PR', 9.5);
+    w.text(407, 503, fmtDate(d.dataSolicitacao), 9.5);
+    w.fit(156, 522, d.paciente.nome, 380, 9.5);
+    w.fit(191, 541, d.paciente.cns, 300, 9.5);
+    if (d.incapaz) { w.fit(197, 560, d.responsavel, 340, 9.5); w.fit(303, 579, d.responsavelDoc, 235, 9.5); }
+    w.fit(164, 648, d.medico.nome, 210, 9);
+    w.fit(410, 648, d.medico.crm, 80, 9);
+    w.text(515, 648, d.medico.uf || 'PR', 9);
+    w.text(270, 692, fmtDate(d.dataSolicitacao), 9);
+    return await doc.save({ useObjectStreams: false });
+  }
+
+  // ---------- TER Miastenia Gravis (SESA-PR) ----------
+  const MG_TER_ROWS = { azatioprina: 249.9, ciclosporina: 275.8, imunoglobulina: 302.0, piridostigmina: 330.0 };
+  async function fillTerMG(PDFLib, bytes, d) {
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const doc = await PDFDocument.load(bytes);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const [p1, p2] = doc.getPages(); const H = p1.getHeight();
+    const w1 = mkWriter(p1, font, H), w2 = mkWriter(p2, font, H);
+    w1.fit(138, 118, d.paciente.nome, 285, 10);
+    w1.fit(197, 196, d.medico.nome, 305, 10);
+    ((d.prot && d.prot.medsSel) || []).forEach((k) => { const t = MG_TER_ROWS[k]; if (t != null) p2.drawText('X', { x: 109.6, y: H - t - 8.6, size: 9, font }); });
+    w2.text(138, 360, d.local || 'Londrina - PR', 9.5);
+    w2.text(436, 360, fmtDate(d.dataSolicitacao), 9.5);
+    w2.fit(194, 373, d.paciente.nome, 310, 9.5);
+    w2.fit(231, 387, d.paciente.cns, 270, 9.5);
+    if (d.incapaz) { w2.fit(233, 400, d.responsavel, 270, 9.5); w2.fit(331, 414, d.responsavelDoc, 175, 9.5); }
+    w2.fit(206, 480, d.medico.nome, 170, 9);
+    w2.fit(412, 480, d.medico.crm, 50, 9);
+    w2.text(487, 480, d.medico.uf || 'PR', 9);
+    w2.text(263, 556, fmtDate(d.dataSolicitacao), 9);
+    return await doc.save({ useObjectStreams: false });
+  }
+
+  // ---------- TER Programa Paraná Sem Dor (SESA-PR) ----------
+  const PSD_TER_X = { codeina: 105.8, morfina: 161.3, metadona: 214.1, gabapentina: 278.4 };
+  async function fillTerPSD(PDFLib, bytes, d) {
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const doc = await PDFDocument.load(bytes);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const [p1, p2] = doc.getPages(); const H = p1.getHeight();
+    const w1 = mkWriter(p1, font, H), w2 = mkWriter(p2, font, H);
+    w1.fit(148, 127, d.paciente.nome, 300, 10);
+    w1.fit(141, 187, d.medico.nome, 165, 9.5);
+    ((d.prot && d.prot.medsSel) || []).forEach((k) => { const x = PSD_TER_X[k]; if (x != null) p2.drawText('X', { x: x + 2.4, y: H - 210 - 8.6, size: 9, font }); });
+    w2.text(165, 270, [d.local || 'Londrina - PR', fmtDate(d.dataSolicitacao)].filter(Boolean).join(', '), 9.5);
+    w2.fit(202, 294, d.paciente.nome, 300, 9.5);
+    w2.fit(240, 317, d.paciente.cns, 260, 9.5);
+    if (d.incapaz) { w2.fit(244, 341, d.responsavel, 260, 9.5); w2.fit(344, 365, d.responsavelDoc, 160, 9.5); }
+    w2.fit(106, 459, d.medico.nome, 290, 9); // o espaço após "Médico responsável:" é curto: nome na linha de baixo
+    w2.fit(287, 448, d.medico.crm, 105, 9);
+    w2.text(424, 448, d.medico.uf || 'PR', 9);
+    w2.text(343, 482, fmtDate(d.dataSolicitacao), 9);
+    return await doc.save({ useObjectStreams: false });
+  }
+
+
+  // ---------- LME do Programa Paraná Sem Dor (modelo digitalizado da SESA-PR — texto por sobreposição) ----------
+  async function fillLmePSD(PDFLib, bytes, d) {
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const doc = await PDFDocument.load(bytes);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.getPages()[0]; const H = page.getHeight(); const p = d.prot || {};
+    const T = (x, b, s, size = 9, maxW) => { let t = safe(s); if (!t) return; let sz = size; if (maxW) while (font.widthOfTextAtSize(t, sz) > maxW && sz > 5) sz -= 0.25; page.drawText(t, { x, y: H - b, size: sz, font }); };
+    const X = (x, b, size = 8) => page.drawText('X', { x, y: H - b, size, font });
+    const wrap = (x, b, s, maxW, lineH, maxLines, size) => { const words = safe(s).split(/\s+/); const L = []; let cur = '';
+      for (const w of words) { const t = cur ? cur + ' ' + w : w; if (font.widthOfTextAtSize(t, size) > maxW && cur) { L.push(cur); cur = w; } else cur = t; } if (cur) L.push(cur);
+      L.slice(0, maxLines).forEach((l, i) => page.drawText(l, { x, y: H - b - i * lineH, size, font })); };
+    T(66, 163, d.cnes, 10);
+    T(200, 163, d.estabelecimento, 10, 262);
+    T(66, 186, d.paciente.nome, 10, 395);
+    T(66, 229, d.paciente.mae, 10, 395);
+    T(482, 209, d.paciente.peso, 10); T(482, 233, d.paciente.altura, 10);
+    const rows = [276, 293, 310, 327, 344, 361], cols = [388, 418, 449, 479, 509, 539];
+    (d.medicamentos || []).slice(0, 6).forEach((m, i) => {
+      T(80, rows[i], m.nome || m.lmeOption, 9, 290);
+      m.qtd.forEach((q, k) => { const s = String(q); const wdt = font.widthOfTextAtSize(s, 8.5); page.drawText(s, { x: cols[k] - wdt / 2, y: H - rows[i], size: 8.5, font }); });
+    });
+    if (d.cid === 'R52.1') X(65.9, 394.6, 7.5); if (d.cid === 'R52.2') X(95.0, 394.6, 7.5);
+    const cs = String(p.cidSec || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cs) { [235, 262, 285, 307].forEach((x, i) => { if (cs[i]) T(x + 3, 393.5, cs[i], 10); }); }
+    if (p.mais30) X(191.3, 425.6, 7.5); else if (p.mais30 === false) X(218.3, 425.6, 7.5);
+    const eva = parseInt(p.eva, 10); if (eva >= 1 && eva <= 10) X(240.2 + (eva - 1) * 16 + 2.1, 436.6, 7.5);
+    if (p.temOpioide) { X(p.refrat ? 336.8 : 306.3, 447.6, 7.5); if (p.refrat) T(106, 457, d.tratPrevioTexto, 8.5, 225); }
+    if (p.anamExtra) wrap(410, 420, p.anamExtra, 135, 8, 5, 6.8);
+    if (d.tratPrevio) { X(110.2, 486.8, 8); T(163, 490.5, d.tratPrevioTexto, 8, 382); } else X(71.2, 486.8, 8);
+    if (d.incapaz) { X(107.0, 542.8, 8); T(320, 547, d.responsavel, 9, 228); } else X(71.3, 542.8, 8);
+    T(66, 588, d.medico.nome, 10, 320);
+    T(66, 612, d.medico.cns, 10, 230);
+    T(306, 612, fmtDate(d.dataSolicitacao), 10);
+    const pp = { 0: 243.5, 1: 287.5, 2: 359.5, 3: 482 }[d.preenchidoPor]; if (pp != null) X(pp, 638.5, 8);
+    if (d.preenchidoPor === 4) { X(70.6, 651.5, 8); T(163, 651, d.outroNome, 8.5, 200); T(392, 651, d.outroCpf, 8.5, 160); }
+    const rc = { branca: [71.4, 680.5], preta: [71.4, 692.5], parda: [71.4, 705.5], amarela: [119.4, 680.5], indigena: [119.4, 692.5] }[d.paciente.raca]; if (rc) X(rc[0], rc[1], 8);
+    if (d.paciente.raca === 'indigena') T(218, 692, d.paciente.etnia, 8.5, 150);
+    T(388, 682, d.paciente.tel1, 9.5, 160); T(388, 700, d.paciente.tel2, 9.5, 160);
+    if (d.paciente.cpf) { X(70.6, 730.5, 8); T(152, 731, d.paciente.cpf, 9.5, 220); } else if (d.paciente.cns) { X(109.8, 730.5, 8); T(152, 731, d.paciente.cns, 9.5, 220); }
+    T(66, 752, d.paciente.email, 9, 300);
+    return await doc.save({ useObjectStreams: false });
+  }
+
   async function mergePdfs(PDFLib, list) {
     const out = await PDFLib.PDFDocument.create();
     for (const b of list) {
@@ -589,7 +730,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
     return await out.save({ useObjectStreams: false });
   }
 
-  const api = { fillLME, fillRelEM, fillTerEM, fillRelDA, fillTerDA, fillRelDDP, fillTerDP, fillMEEM, fillCDR, fillTerEPI, mergePdfs, fmtDate };
+  const api = { fillLME, fillRelEM, fillTerEM, fillRelDA, fillTerDA, fillRelDDP, fillTerDP, fillMEEM, fillCDR, fillTerEPI, fillRelSGB, fillTerSGB, fillTerMG, fillTerPSD, fillLmePSD, mergePdfs, fmtDate };
   if (typeof module !== 'undefined') module.exports = api; else root.LMEFill = api;
 })(this);
 </script>
@@ -618,20 +759,19 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
   const radio = (n) => { const r = document.querySelector(`input[name="${n}"]:checked`); return r ? r.value : ''; };
   const chk = (id) => !!($(id) && $(id).checked);
 
-  // Linha de receita a partir das quantidades mensais
+  // Linha de receita: quantidade MENSAL (a Regional não aceita a quantidade semestral).
+  // Usa a maior quantidade mensal da LME, para cobrir qualquer mês da titulação.
   function rxLine(i, it) {
-    const tot = sum(it.qtd);
+    const tot = Math.max(...it.qtd);
     return [`${i}) ${it.nome} ........ ${tot} (${extenso(tot, it.fem)}) ${it.unid}`, `   ${it.pos}`];
   }
-  function receitaBase(d, itens, titulo, extra) {
-    const L = [];
-    if (titulo) L.push(titulo, '');
-    L.push(`Paciente: ${d.paciente.nome || '________________'}`);
-    L.push(`CNS: ${d.paciente.cns || '________________'}        CID-10: ${d.cid}`, '');
+  // Receita enxuta para colar no sistema do hospital: só a via e os medicamentos
+  // (médico, paciente, CNS, CID e data já saem no sistema).
+  function receitaBase(d, itens, titulo) {
+    const via = String(titulo || 'USO ORAL').split('\n').pop().trim().replace(/:?$/, ':');
+    const L = [via, ''];
     itens.forEach((it, k) => { L.push(...rxLine(k + 1, it), ''); });
-    (extra || []).forEach((x) => L.push(x));
-    L.push('', `${d.local || 'Londrina - PR'}, ${d.dataExtenso}.`, '', `${d.medico.nome || '________________'} — CRM-${d.medico.uf || 'PR'} ${d.medico.crm || '______'}`);
-    return L.join('\n');
+    return L.join('\n').trim();
   }
 
   // =====================================================================
@@ -1606,6 +1746,460 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
     ],
   };
 
+
+  // =====================================================================
+  // Fábrica para protocolos com lista de medicamentos marcáveis + esquema
+  // (esquemas podem calcular as linhas a partir do peso: linesFn(p))
+  // =====================================================================
+  function multiProt(pre, MEDS, ESQS) {
+    return {
+      medsBlock: MEDS.map(([k, n, s]) => `
+        <div class="c5"><label class="opts"><input type="checkbox" id="${pre}m_${k}"> <b>${n}</b> <span class="small">— ${s}</span></label></div>
+        <div class="c7 hide" id="${pre}e_${k}Box"><select id="${pre}e_${k}">${esqOptions(ESQS[k])}</select></div>
+        <div class="c7" id="${pre}e_${k}Fill"></div>`).join(''),
+      readSel() {
+        const sel = MEDS.map(([k]) => k).filter((k) => chk(pre + 'm_' + k));
+        const esq = {}; sel.forEach((k) => { esq[k] = ESQS[k].find((e) => e.id === v(pre + 'e_' + k)) || ESQS[k][0]; });
+        return { medsSel: sel, esq, peso: v('pPeso') };
+      },
+      uiSel(p, boxId) {
+        MEDS.forEach(([k]) => { const on = p.medsSel.includes(k); $(pre + 'e_' + k + 'Box').classList.toggle('hide', !on); $(pre + 'e_' + k + 'Fill').classList.toggle('hide', on); });
+        const lines = this.meds(p);
+        $(boxId).innerHTML = lines.length ? '<b>Quantidades na LME (mês 1 → 6):</b><br>' + lines.map((l) => `${l.lmeOption}: ${l.qtd.join(' · ')}`).join('<br>') : 'Marque o(s) medicamento(s).';
+      },
+      meds(p) {
+        const out = [];
+        p.medsSel.forEach((k) => { const e = p.esq[k]; (e.linesFn ? e.linesFn(p) : e.lines).forEach((l) => {
+          const ex = out.find((o) => o.lmeOption === l.lmeOption);
+          if (ex) ex.qtd = ex.qtd.map((q, i) => q + l.qtd[i]); else out.push(Object.assign({}, l, { qtd: l.qtd.slice(), med: k }));
+        }); });
+        return out;
+      },
+    };
+  }
+  const kgOf = (p) => { const k = parseFloat(String(p.peso || '').replace(',', '.')); return isNaN(k) || k <= 0 ? null : k; };
+  const SEM_PRAZO = 1200; // exames sem validade definida pela Farmácia do Paraná
+
+  // =====================================================================
+  // MIASTENIA GRAVIS (G70.0)
+  // =====================================================================
+  const TER_MG_URL = DOC_URL('261c42f4-ea3c-425b-adda-5ca012df65ed');
+  Object.assign(P, {
+    pir60: C('Piridostigmina 60 mg (comprimido)', 'comprimidos'),
+    aza50: C('Azatioprina 50 mg (comprimido)', 'comprimidos'),
+    cs25: C('Ciclosporina 25 mg (cápsula)', 'cápsulas'), cs50: C('Ciclosporina 50 mg (cápsula)', 'cápsulas'), cs100: C('Ciclosporina 100 mg (cápsula)', 'cápsulas'),
+    cssol: C('Ciclosporina 100 mg/mL solução oral (frasco de 50 mL)', 'frascos de 50 mL'),
+    igiv5: C('Imunoglobulina Humana 5,0 g injetável (frasco)', 'frascos'),
+  });
+  const igivLines = (p, gkg, dias, nome) => {
+    const kg = kgOf(p); if (!kg) return [];
+    const totG = kg * gkg, fr = Math.ceil(totG / 5 - 1e-9), porDia = Math.round(totG / dias * 10) / 10;
+    return [L('igiv5', [fr, 0, 0, 0, 0, 0], 'Imunoglobulina humana 5 g, frasco', `${nome}: ${String(Math.round(gkg / dias * 100) / 100).replace('.', ',')} g/kg/dia = ${String(porDia).replace('.', ',')} g/dia (peso ${kg} kg)\n   por via intravenosa, durante ${dias} dias consecutivos (dose total ${String(Math.round(totG * 10) / 10).replace('.', ',')} g = ${fr} frascos de 5 g).\n   Infusão lenta, em ambiente hospitalar.`)];
+  };
+  const ESQ_MG = {
+    piridostigmina: [
+      { id: 'p60x4', label: '60 mg 6/6h (240 mg/dia)', resumo: 'piridostigmina 60 mg 6/6h', lines: [L('pir60', rep(120), 'Piridostigmina 60 mg, comprimido', 'Tomar 1 comprimido por via oral de 6/6 horas. Uso contínuo.')] },
+      { id: 'p30x4', label: '30 mg 6/6h (½ cp — dose inicial)', resumo: 'piridostigmina 30 mg 6/6h', lines: [L('pir60', rep(60), 'Piridostigmina 60 mg, comprimido', 'Tomar ½ comprimido por via oral de 6/6 horas. Uso contínuo.')] },
+      { id: 'p60x3', label: '60 mg 8/8h (180 mg/dia)', resumo: 'piridostigmina 60 mg 8/8h', lines: [L('pir60', rep(90), 'Piridostigmina 60 mg, comprimido', 'Tomar 1 comprimido por via oral de 8/8 horas. Uso contínuo.')] },
+      { id: 'p60x5', label: '60 mg 4/4h enquanto acordado — 5x/dia (300 mg/dia)', resumo: 'piridostigmina 60 mg 4/4h (5 vezes ao dia)', lines: [L('pir60', rep(150), 'Piridostigmina 60 mg, comprimido', 'Tomar 1 comprimido por via oral de 4/4 horas enquanto acordado (5 vezes ao dia). Uso contínuo.')] },
+      { id: 'p90x4', label: '90 mg 6/6h (1 e ½ cp — 360 mg/dia)', resumo: 'piridostigmina 90 mg 6/6h', lines: [L('pir60', rep(180), 'Piridostigmina 60 mg, comprimido', 'Tomar 1 e ½ comprimido por via oral de 6/6 horas. Uso contínuo.')] },
+      { id: 'p120x4', label: '120 mg 6/6h (480 mg/dia)', resumo: 'piridostigmina 120 mg 6/6h', lines: [L('pir60', rep(240), 'Piridostigmina 60 mg, comprimido', 'Tomar 2 comprimidos por via oral de 6/6 horas. Uso contínuo.')] },
+    ],
+    azatioprina: [
+      { id: 'atit', label: 'Titulação: 50 mg/dia (sem. 1) → 100 mg/dia (sem. 2) → 150 mg/dia', resumo: 'azatioprina 50 mg/dia com aumento semanal até 150 mg/dia', lines: [L('aza50', [69, 90, 90, 90, 90, 90], 'Azatioprina 50 mg, comprimido', '1ª semana: 1 comprimido ao dia; 2ª semana: 2 comprimidos ao dia; a partir da 3ª semana:\n   3 comprimidos ao dia (150 mg/dia), por via oral, após uma refeição. Uso contínuo.')] },
+      ...[50, 100, 150, 200].map((mg) => ({ id: 'a' + mg, label: `${mg} mg/dia (${mg / 50} cp)`, resumo: `azatioprina ${mg} mg/dia`, lines: [L('aza50', rep(mg / 50 * 30), 'Azatioprina 50 mg, comprimido', `Tomar ${mg / 50 === 1 ? '1 comprimido' : mg / 50 + ' comprimidos'} por via oral ao dia (${mg} mg/dia), após uma refeição. Uso contínuo.`)] })),
+    ],
+    ciclosporina: [
+      { id: 'c50', label: '50 mg 12/12h (100 mg/dia)', resumo: 'ciclosporina 50 mg 12/12h', lines: [L('cs50', rep(60), 'Ciclosporina 50 mg, cápsula', 'Tomar 1 cápsula por via oral de 12/12 horas, sempre nos mesmos horários. Uso contínuo.')] },
+      { id: 'c75', label: '75 mg 12/12h (150 mg/dia) — 50 + 25 mg', resumo: 'ciclosporina 75 mg 12/12h', lines: [
+        L('cs50', rep(60), 'Ciclosporina 50 mg, cápsula', 'Tomar 1 cápsula de 50 mg + 1 cápsula de 25 mg (total 75 mg) por via oral de 12/12 horas.'),
+        L('cs25', rep(60), 'Ciclosporina 25 mg, cápsula', 'Tomar 1 cápsula junto com a de 50 mg, de 12/12 horas. Uso contínuo.')] },
+      { id: 'c100', label: '100 mg 12/12h (200 mg/dia)', resumo: 'ciclosporina 100 mg 12/12h', lines: [L('cs100', rep(60), 'Ciclosporina 100 mg, cápsula', 'Tomar 1 cápsula por via oral de 12/12 horas, sempre nos mesmos horários. Uso contínuo.')] },
+      { id: 'c125', label: '125 mg 12/12h (250 mg/dia) — 100 + 25 mg', resumo: 'ciclosporina 125 mg 12/12h', lines: [
+        L('cs100', rep(60), 'Ciclosporina 100 mg, cápsula', 'Tomar 1 cápsula de 100 mg + 1 cápsula de 25 mg (total 125 mg) por via oral de 12/12 horas.'),
+        L('cs25', rep(60), 'Ciclosporina 25 mg, cápsula', 'Tomar 1 cápsula junto com a de 100 mg, de 12/12 horas. Uso contínuo.')] },
+      { id: 'c150', label: '150 mg 12/12h (300 mg/dia) — 100 + 50 mg', resumo: 'ciclosporina 150 mg 12/12h', lines: [
+        L('cs100', rep(60), 'Ciclosporina 100 mg, cápsula', 'Tomar 1 cápsula de 100 mg + 1 cápsula de 50 mg (total 150 mg) por via oral de 12/12 horas.'),
+        L('cs50', rep(60), 'Ciclosporina 50 mg, cápsula', 'Tomar 1 cápsula junto com a de 100 mg, de 12/12 horas. Uso contínuo.')] },
+      ...[[100, 1], [150, 1.5], [200, 2]].map(([mg, ml]) => ({ id: 'cs' + mg, label: `Solução oral 100 mg/mL — ${mg} mg (${String(ml).replace('.', ',')} mL) 12/12h`, resumo: `ciclosporina solução oral ${mg} mg 12/12h`,
+        lines: [L('cssol', rep(Math.ceil(ml * 2 * 30 / 50)), 'Ciclosporina 100 mg/mL, solução oral, frasco de 50 mL', `Tomar ${String(ml).replace('.', ',')} mL (${mg} mg) por via oral de 12/12 horas, sempre nos mesmos horários. Uso contínuo.`)] })),
+    ],
+    imunoglobulina: [
+      { id: 'ig5', label: '2 g/kg em 5 dias (0,4 g/kg/dia) — calcula pelo peso', resumo: 'imunoglobulina humana 0,4 g/kg/dia por 5 dias (2 g/kg)', igiv: true, linesFn: (p) => igivLines(p, 2, 5, 'Imunoglobulina humana') },
+      { id: 'ig2', label: '2 g/kg em 2 dias (1 g/kg/dia) — calcula pelo peso', resumo: 'imunoglobulina humana 1 g/kg/dia por 2 dias (2 g/kg)', igiv: true, linesFn: (p) => igivLines(p, 2, 2, 'Imunoglobulina humana') },
+    ],
+  };
+  const MG_MEDS = [['piridostigmina', 'Piridostigmina', '60 mg — sintomático'], ['azatioprina', 'Azatioprina', '50 mg — imunossupressor'],
+    ['ciclosporina', 'Ciclosporina', '25, 50, 100 mg ou solução'], ['imunoglobulina', 'Imunoglobulina humana', '5 g — crise/piora aguda']];
+  const mgM = multiProt('mg', MG_MEDS, ESQ_MG);
+
+  const MG = {
+    id: 'mg',
+    nome: 'Miastenia Gravis (G70.0) — piridostigmina, azatioprina, ciclosporina, imunoglobulina',
+    cids: [{ cid: 'G70.0', diag: 'Miastenia gravis' }],
+    protocolo: 'PCDT Miastenia Gravis — Portaria Conjunta SAES/SCTIE/MS nº 11, de 23/05/2022',
+    consultadoEm: '2026-12-08',
+    pdfs: { ter: 'TER_MG' }, fill: { ter: 'fillTerMG' }, labels: { ter: 'TER' },
+    medsHTML: `
+      <div class="grid">
+        ${mgM.medsBlock}
+        <div class="c12"><div class="muted-box" id="mgQtd"></div></div>
+        <div class="c12"><div class="small">Prednisona aparece na Farmácia do Paraná para G70.0 "sem PCDT" e não existe no LME do CEAF — fica fora daqui.</div></div>
+      </div>`,
+    clinicoHTML: `
+      <div class="grid">
+        <div class="c4"><label>Classificação MGFA</label><select id="mgMgfa"><option value="">—</option><option>I (ocular)</option><option>IIa</option><option>IIb</option><option>IIIa</option><option>IIIb</option><option>IVa</option><option>IVb</option><option>V (intubação)</option></select></div>
+        <div class="c8"><label>Exame confirmatório <span class="req">*</span></label><div class="opts">
+          <label><input type="checkbox" id="mgAchr"> Anti-receptor de acetilcolina positivo</label>
+          <label><input type="checkbox" id="mgEnmg"> ENMG com estimulação repetitiva/jitter compatível</label></div></div>
+        <div class="c12"><label>Sinais e sintomas que levaram ao diagnóstico <span class="req">*</span></label><div class="opts">
+          <label><input type="checkbox" id="mgPtose"> Ptose</label><label><input type="checkbox" id="mgDiplo"> Diplopia</label>
+          <label><input type="checkbox" id="mgBulbar"> Disartria / disfagia / fadiga mastigatória</label><label><input type="checkbox" id="mgMemb"> Fraqueza flutuante de membros / cervical</label>
+          <label><input type="checkbox" id="mgResp"> Comprometimento respiratório</label></div></div>
+        <div class="c3"><label>Início dos sintomas (ano)</label><input type="text" id="mgInicio" placeholder="ex.: 2024"></div>
+        <div class="c9 hide" id="mgImunoBox"><label>Indicação do imunossupressor (PCDT)</label><select id="mgImunoInd"><option value="">—</option><option value="refrat">Refratário à piridostigmina</option><option value="cort">Necessidade de corticoide crônico (poupador)</option><option value="ea">Efeitos adversos à piridostigmina</option></select></div>
+        <div class="c12 hide" id="mgIgBox"><label>Indicação da imunoglobulina (PCDT)</label><select id="mgIgInd"><option value="">—</option><option value="crise">Crise miastênica</option><option value="resp">Insuficiência respiratória ou disfagia</option><option value="cirurgia">Preparo cirúrgico com disfunção bulbar importante</option><option value="rapida">Necessidade de resposta rápida / falha dos demais tratamentos</option><option value="cort">Antes do corticoide, para evitar exacerbação</option></select></div>
+        <div class="c12 hide" id="mgLabBox"><div class="lab">
+          <div><label>Creatinina (mg/dL)</label><input type="number" id="mgCreat" step="0.01"></div>
+          <div><label>Leucócitos (/mm³)</label><input type="number" id="mgLeuc"></div>
+          <div><label>Neutrófilos (/mm³)</label><input type="number" id="mgNeut"></div></div></div>
+      </div>`,
+    clearIds: ['mgInicio', 'mgCreat', 'mgLeuc', 'mgNeut'],
+    clearSelects: ['mgMgfa', 'mgImunoInd', 'mgIgInd'],
+    read() {
+      return Object.assign(mgM.readSel(), {
+        mgfa: v('mgMgfa'), achr: chk('mgAchr'), enmg: chk('mgEnmg'), ptose: chk('mgPtose'), diplo: chk('mgDiplo'), bulbar: chk('mgBulbar'), memb: chk('mgMemb'), resp: chk('mgResp'),
+        inicio: v('mgInicio'), imunoInd: v('mgImunoInd'), igInd: v('mgIgInd'), creat: v('mgCreat'), leuc: v('mgLeuc'), neut: v('mgNeut'),
+      });
+    },
+    ui(p) {
+      mgM.uiSel(p, 'mgQtd');
+      const imuno = p.medsSel.includes('azatioprina') || p.medsSel.includes('ciclosporina');
+      $('mgImunoBox').classList.toggle('hide', !imuno);
+      $('mgIgBox').classList.toggle('hide', !p.medsSel.includes('imunoglobulina'));
+      $('mgLabBox').classList.toggle('hide', !imuno);
+    },
+    meds(p) { return mgM.meds(p); },
+    docs(tipo, p) {
+      const sel = (p && p.medsSel) || [];
+      const presc = { id: 'presc', nome: 'Prescrição médica', validade: 0, validadeTxt: '30 dias', gerado: 'receita' };
+      const lme = { id: 'lme', nome: 'LME adequadamente preenchida', validade: 3, gerado: 'lme' };
+      const conf = { id: 'conf', nome: 'Laudo de eletroneuromiografia OU anticorpo anti-receptor de acetilcolina', validade: SEM_PRAZO, validadeTxt: 'sem prazo', exame: true };
+      const desc = { id: 'desc', nome: 'Descrição clínica detalhada dos sinais e sintomas que levaram ao diagnóstico (vai na anamnese da LME)', validade: 3, gerado: 'lme' };
+      const ter = { id: 'ter', nome: 'Termo de Esclarecimento e Responsabilidade (TER) do PCDT de Miastenia Gravis', validade: 3, gerado: 'ter' };
+      const creat = { id: 'creat', nome: 'Creatinina sérica (ciclosporina)', validade: 6, exame: true, lab: true };
+      const evol = { id: 'evol', nome: 'Relatório da evolução do quadro clínico (vai na anamnese da LME)', validade: 3, gerado: 'lme' };
+      if (tipo === 'inicial') return [presc, lme, conf, desc, ter, ...(sel.includes('ciclosporina') ? [creat] : [])];
+      return [presc, lme, evol];
+    },
+    outputs(tipo) { return tipo === 'inicial' ? ['lme', 'ter'] : ['lme']; },
+    alerts(d, push, num) {
+      const p = d.prot, s = p.medsSel, has = (k) => s.includes(k);
+      if (!s.length) { push('bad', 'Marque o(s) medicamento(s).'); return; }
+      if (d.tipo === 'inicial' && !p.achr && !p.enmg) push('bad', 'O PCDT exige ao menos um exame confirmatório (anti-AChR positivo ou ENMG compatível). Com exames negativos, o PCDT prevê prova terapêutica com piridostigmina por 3 meses.');
+      if (d.tipo === 'inicial' && !(p.ptose || p.diplo || p.bulbar || p.memb || p.resp)) push('warn', 'Marque os sinais e sintomas (a Farmácia do Paraná pede a descrição clínica detalhada — vai na anamnese).');
+      if ((has('azatioprina') || has('ciclosporina')) && !p.imunoInd) push('bad', 'Azatioprina/ciclosporina: o PCDT exige refratariedade à piridostigmina, necessidade de corticoide crônico ou efeito adverso à piridostigmina — escolha a indicação.');
+      if (has('azatioprina') && has('ciclosporina')) push('warn', 'Azatioprina + ciclosporina juntas: confira se é mesmo associação (o usual é um imunossupressor).');
+      if (has('imunoglobulina')) {
+        if (!kgOf(p)) push('bad', 'Imunoglobulina: informe o peso (passo 5) para calcular os frascos.');
+        if (!p.igInd) push('bad', 'Imunoglobulina: escolha a indicação do PCDT (uso só em piora aguda — não há manutenção crônica).');
+        push('info', 'Imunoglobulina: dose total máxima de 2 g/kg em 2 a 5 dias. Avaliar função renal e IgA sérica antes da 1ª dose.');
+      }
+      if (has('ciclosporina')) {
+        const c = num('mgCreat');
+        if (d.tipo === 'inicial' && isNaN(c)) push('warn', 'Ciclosporina: informe a creatinina (exame obrigatório, validade 6 meses).');
+        if (d.paciente.idade != null && d.paciente.idade > 50) push('warn', 'Ciclosporina: contraindicada acima de 50 anos com hipertensão (PCDT) — confira a PA.');
+        const kg = kgOf(p), mg = { c50: 100, c75: 150, c100: 200, c125: 250, c150: 300, cs100: 200, cs150: 300, cs200: 400 }[p.esq.ciclosporina.id];
+        if (kg && mg) { const mk = mg / kg; if (mk < 2.5 || mk > 5) push('warn', `Ciclosporina ${mg} mg/dia = ${mk.toFixed(1)} mg/kg/dia (PCDT: 3–4 mg/kg/dia; manutenção mínima 3).`); }
+        push('info', 'Ciclosporina: PA e creatinina a cada 3 meses; nível sérico anual (alvo 50–150 ng/mL).');
+      }
+      if (has('azatioprina')) {
+        const kg = kgOf(p), mg = { atit: 150, a50: 50, a100: 100, a150: 150, a200: 200 }[p.esq.azatioprina.id];
+        if (kg && mg && p.esq.azatioprina.id !== 'atit') { const mk = mg / kg; if (mk > 3) push('warn', `Azatioprina ${mg} mg/dia = ${mk.toFixed(1)} mg/kg/dia (PCDT: alvo 2–3 mg/kg/dia).`); }
+        push('info', 'Azatioprina: iniciar com 50 mg/dia e aumentar em 1–2 meses até 2–3 mg/kg/dia. Hemograma e função hepática a cada 3 meses.');
+      }
+      if (has('azatioprina') || has('ciclosporina')) {
+        const le = num('mgLeuc'), ne = num('mgNeut');
+        if (!isNaN(le) && le <= 2500) push('bad', `Leucócitos ${le}/mm³ (≤ 2.500): critério de suspensão no PCDT.`);
+        if (!isNaN(ne) && ne < 1000) push('bad', `Neutrófilos ${ne}/mm³ (< 1.000): critério de suspensão no PCDT.`);
+      }
+      if (has('piridostigmina')) push('info', 'Piridostigmina: dose máxima de 720 mg/dia. Orientar sobre efeitos colinérgicos (cólica, diarreia, sialorreia, bradicardia).');
+      if (d.tipo === 'inicial') push('info', 'TER: sai no pacote com os medicamentos marcados; o paciente marca Sim/Não na autorização de uso dos dados e assina.');
+    },
+    anamnese(d) {
+      const p = d.prot; const s = [];
+      s.push(`Miastenia gravis, CID G70.0${p.mgfa ? `, classificação MGFA ${p.mgfa.replace(/ \(.*\)/, '')}` : ''}.`);
+      const sin = [p.ptose && 'ptose', p.diplo && 'diplopia', p.bulbar && 'disartria/disfagia/fadiga mastigatória', p.memb && 'fraqueza flutuante de membros/cervical', p.resp && 'comprometimento respiratório'].filter(Boolean);
+      if (sin.length) s.push(`Quadro de fraqueza flutuante e fatigável com ${sin.join(', ').replace(/, ([^,]*)$/, ' e $1')}${p.inicio ? `, iniciado em ${p.inicio}` : ''}.`);
+      const ex = [p.achr && 'anticorpo anti-receptor de acetilcolina positivo', p.enmg && 'ENMG compatível com distúrbio da junção neuromuscular'].filter(Boolean);
+      if (ex.length) s.push(`Confirmação: ${ex.join(' e ')}.`);
+      const ind = { refrat: 'refratário à piridostigmina', cort: 'com necessidade de corticoide crônico', ea: 'com efeitos adversos à piridostigmina' }[p.imunoInd];
+      if (ind) s.push(`Paciente ${ind}.`);
+      const ig = { crise: 'crise miastênica', resp: 'insuficiência respiratória/disfagia', cirurgia: 'preparo cirúrgico com disfunção bulbar', rapida: 'necessidade de resposta rápida', cort: 'prevenção de exacerbação ao iniciar corticoide' }[p.igInd];
+      if (ig && p.medsSel.includes('imunoglobulina')) s.push(`Imunoglobulina indicada por ${ig}${kgOf(p) ? ` (peso ${kgOf(p)} kg)` : ''}.`);
+      if (p.creat && p.medsSel.includes('ciclosporina')) s.push(`Creatinina ${p.creat} mg/dL.`);
+      if (d.tratPrevioTexto) s.push(`Tratamentos prévios: ${d.tratPrevioTexto}.`);
+      const r = p.medsSel.map((k) => p.esq[k].resumo).join(' + ');
+      if (r) s.push(`Solicito ${r}, conforme PCDT Miastenia Gravis (Portaria Conjunta nº 11/2022).`);
+      return s.join(' ');
+    },
+    receita(d) {
+      const p = d.prot; const all = this.meds(p);
+      if (!all.length) return p.medsSel.includes('imunoglobulina') && !kgOf(p) ? 'Informe o peso do paciente para calcular a imunoglobulina.' : 'Marque o(s) medicamento(s) no passo 3.';
+      const oral = all.filter((l) => l.med !== 'imunoglobulina'), iv = all.filter((l) => l.med === 'imunoglobulina');
+      return [oral.length && receitaBase(d, oral, 'USO ORAL'), iv.length && receitaBase(d, iv, 'USO INTRAVENOSO — ADMINISTRAÇÃO EM AMBIENTE HOSPITALAR')].filter(Boolean).join('\n\n');
+    },
+    infos: [
+      'Exigências da Farmácia do Paraná para G70.0 (consulta de 08/12/2026), iguais para piridostigmina, azatioprina, ciclosporina e imunoglobulina: inicial = LME + prescrição + laudo de ENMG ou anticorpo anti-receptor de acetilcolina + descrição clínica dos sinais e sintomas + TER do PCDT de MG. Ciclosporina: + creatinina (6 meses).',
+      'Adequação e renovação: LME + prescrição + relatório da evolução (pode ir na anamnese da LME).',
+      'PCDT 2022: piridostigmina 30–60 mg 6/6h no início, usual 60–120 mg a cada 4–6 h, máx. 720 mg/dia. Azatioprina 50 mg/dia, aumento em 1–2 meses até 2–3 mg/kg/dia. Ciclosporina 3–4 mg/kg/dia em 2 tomadas.',
+      'Imunoglobulina: só em piora aguda (crise, insuficiência respiratória/disfagia, preparo cirúrgico, resposta rápida); máx. 2 g/kg em 2–5 dias; sem indicação de manutenção crônica.',
+    ],
+  };
+
+  // =====================================================================
+  // SÍNDROME DE GUILLAIN-BARRÉ (G61.0)
+  // =====================================================================
+  const REL_SGB_URL = DOC_URL('e8764898-f901-47e5-991f-d0abe359a519');
+  const TER_SGB_URL = DOC_URL('f2f7b748-7b70-4896-ad2a-d03976a92c7e');
+  const ESQ_SGB = { imunoglobulina: [2, 3, 4, 5].reverse().map((dias) => ({ id: 'ig' + dias, label: `0,4 g/kg/dia por ${dias} dias (${String(0.4 * dias).replace('.', ',')} g/kg) — calcula pelo peso`, resumo: `imunoglobulina humana 0,4 g/kg/dia por ${dias} dias`, linesFn: (p) => igivLines(p, 0.4 * dias, dias, 'Imunoglobulina humana') })) };
+  const sgbM = multiProt('sgb', [['imunoglobulina', 'Imunoglobulina humana', '5 g IV']], ESQ_SGB);
+  const SGB = {
+    id: 'sgb',
+    nome: 'Síndrome de Guillain-Barré (G61.0) — imunoglobulina humana',
+    cids: [{ cid: 'G61.0', diag: 'Síndrome de Guillain-Barré' }],
+    protocolo: 'PCDT Síndrome de Guillain-Barré — Portaria Conjunta SAES/SCTIE/MS nº 15, de 13/10/2020',
+    consultadoEm: '2026-12-08',
+    pdfs: { rel: 'REL_SGB', ter: 'TER_SGB' }, fill: { rel: 'fillRelSGB', ter: 'fillTerSGB' }, labels: { rel: 'Relatório Específico de SGB', ter: 'TER' },
+    init() { const c = $('sgbm_imunoglobulina'); if (c) c.checked = true; },
+    medsHTML: `
+      <div class="grid">
+        ${sgbM.medsBlock}
+        <div class="c12"><div class="muted-box" id="sgbQtd"></div></div>
+      </div>`,
+    clinicoHTML: `
+      <div class="grid">
+        <div class="c3"><label>Início dos sintomas <span class="req">*</span></label><input type="date" id="sgbInicio"></div>
+        <div class="c5"><label>Escala de incapacidade (Hughes) <span class="req">*</span></label><select id="sgbHughes"><option value="">—</option>
+          <option value="0">0 — saudável</option><option value="1">1 — sintomas mínimos, capaz de correr</option><option value="2">2 — anda 5 m sem apoio, incapaz de correr</option>
+          <option value="3">3 — anda 5 m com apoio</option><option value="4">4 — restrito ao leito/cadeira</option><option value="5">5 — ventilação mecânica</option><option value="6">6 — óbito</option></select></div>
+        <div class="c4"><label>Forma / variante</label><select id="sgbForma"><option value="">—</option><option value="pdia">PDIA (desmielinizante)</option><option value="aman">NAMA / AMAN (axonal motora)</option><option value="amsan">NASMA / AMSAN (axonal sensitivo-motora)</option><option value="mf">Síndrome de Miller Fisher</option><option value="outra">Outra variante</option></select></div>
+        <div class="c12"><label>Critérios essenciais (relatório SESA-PR — os dois) <span class="req">*</span></label><div class="opts">
+          <label><input type="checkbox" id="sgbEssFraq" checked> Fraqueza progressiva de mais de um membro ou de músculos cranianos</label>
+          <label><input type="checkbox" id="sgbEssRef" checked> Hiporreflexia/arreflexia distal</label></div></div>
+        <div class="c12"><label>Critérios clínicos sugestivos (pelo menos 3) <span class="req">*</span></label><div class="opts">
+          <label><input type="checkbox" id="sgbSProg"> Progressão em até 4 semanas</label><label><input type="checkbox" id="sgbSSim"> Paresia relativamente simétrica</label>
+          <label><input type="checkbox" id="sgbSSens"> Sinais sensitivos leves a moderados</label><label><input type="checkbox" id="sgbSNc"> Nervos cranianos (diplegia facial)</label>
+          <label><input type="checkbox" id="sgbSDor"> Dor</label><label><input type="checkbox" id="sgbSAuto"> Disfunção autonômica</label><label><input type="checkbox" id="sgbSFebre"> Ausência de febre no início</label></div></div>
+        <div class="c6"><label>Líquor</label><div class="opts">
+          <label><input type="checkbox" id="sgbLiqProt"> Proteína elevada</label><label><input type="checkbox" id="sgbLiqCel"> &lt; 10 células/mm³</label></div></div>
+        <div class="c6"><label>ENMG típica (3 de 4)</label><div class="opts">
+          <label><input type="checkbox" id="sgbEVc"> ↓ velocidade de condução motora (≥ 2 nervos)</label><label><input type="checkbox" id="sgbEBloq"> Bloqueio de condução / dispersão temporal</label>
+          <label><input type="checkbox" id="sgbELat"> ↑ latência motora distal (≥ 2 nervos)</label><label><input type="checkbox" id="sgbEOndaF"> Onda F prolongada ou ausente</label></div></div>
+        <div class="c4"><label>Etapa do tratamento</label><select id="sgbEtapa"><option value="1">Primeira aplicação</option><option value="2">Segunda aplicação</option></select></div>
+        <div class="c8"><label>Declarações do relatório</label><div class="opts">
+          <label><input type="checkbox" id="sgbRenal" checked> Sem insuficiência renal</label>
+          <label><input type="checkbox" id="sgbSemExcl" checked> Sem situação que exclua o diagnóstico de SGB</label>
+          <label><input type="checkbox" id="sgbDeclCI" checked> Sem contraindicação absoluta à imunoglobulina</label></div></div>
+        <div class="c12"><label>Quadro clínico</label><input type="text" id="sgbQuadro" placeholder="ex.: fraqueza ascendente simétrica com arreflexia, após quadro diarreico"></div>
+      </div>`,
+    clearIds: ['sgbInicio', 'sgbQuadro'],
+    clearSelects: ['sgbHughes', 'sgbForma', 'sgbEtapa'],
+    read() {
+      const fk = v('sgbForma'), FN = { pdia: 'PDIA', aman: 'neuropatia axonal motora aguda', amsan: 'neuropatia axonal sensitivo-motora aguda', mf: 'síndrome de Miller Fisher', outra: 'variante' };
+      const p = Object.assign(sgbM.readSel(), { inicio: v('sgbInicio'), hughes: v('sgbHughes'), formaK: fk, forma: FN[fk] || '', semIR: chk('sgbRenal'), quadro: v('sgbQuadro'),
+        essFraq: chk('sgbEssFraq'), essReflexo: chk('sgbEssRef'), sProg: chk('sgbSProg'), sSim: chk('sgbSSim'), sSens: chk('sgbSSens'), sNc: chk('sgbSNc'), sDor: chk('sgbSDor'), sAuto: chk('sgbSAuto'), sFebre: chk('sgbSFebre'),
+        liqProt: chk('sgbLiqProt'), liqCel: chk('sgbLiqCel'), eVc: chk('sgbEVc'), eBloq: chk('sgbEBloq'), eLat: chk('sgbELat'), eOndaF: chk('sgbEOndaF'),
+        etapa: v('sgbEtapa'), semExcl: chk('sgbSemExcl'), declaraCI: chk('sgbDeclCI') });
+      p.liq = p.liqProt && p.liqCel; p.nEnmg = [p.eVc, p.eBloq, p.eLat, p.eOndaF].filter(Boolean).length; p.enmg = p.nEnmg >= 3;
+      p.nSug = [p.sProg, p.sSim, p.sSens, p.sNc, p.sDor, p.sAuto, p.sFebre].filter(Boolean).length;
+      p.semanas = p.inicio ? Math.floor((Date.parse(v('dataSol') || new Date().toISOString().slice(0, 10)) - Date.parse(p.inicio)) / (7 * 864e5)) : null;
+      return p;
+    },
+    ui(p) { sgbM.uiSel(p, 'sgbQtd'); },
+    meds(p) { return sgbM.meds(p); },
+    docs(tipo) {
+      const presc = { id: 'presc', nome: 'Prescrição médica', validade: 0, validadeTxt: '30 dias', gerado: 'receita' };
+      const lme = { id: 'lme', nome: 'LME adequadamente preenchida', validade: 3, gerado: 'lme' };
+      const ex = { id: 'enmgliq', nome: 'Laudo de eletroneuromiografia E/OU exame de líquor', validade: 6, exame: true };
+      const rel = { id: 'relsgb', nome: 'Relatório Médico Específico para Síndrome de Guillain-Barré', validade: 3, gerado: 'rel' };
+      const ter = { id: 'ter', nome: 'Termo de Esclarecimento e Responsabilidade (TER) do PCDT de SGB', validade: 3, gerado: 'ter' };
+      return tipo === 'inicial' ? [presc, lme, ex, rel, ter] : [presc, lme, ex, rel];
+    },
+    outputs(tipo) { return tipo === 'inicial' ? ['lme', 'rel', 'ter'] : ['lme', 'rel']; },
+    alerts(d, push) {
+      const p = d.prot;
+      if (!p.medsSel.length) { push('bad', 'Marque a imunoglobulina.'); return; }
+      if (!p.essFraq || !p.essReflexo) push('bad', 'Relatório de SGB: os dois critérios essenciais (fraqueza progressiva e hipo/arreflexia) são obrigatórios.');
+      if (p.nSug < 3) push('warn', `Relatório de SGB: ${p.nSug} critério(s) clínico(s) sugestivo(s) marcado(s) — o relatório pede pelo menos 3.`);
+      if (p.nEnmg > 0 && p.nEnmg < 3) push('warn', `ENMG: ${p.nEnmg} de 4 critérios marcados — o relatório considera típica com 3 de 4.`);
+      if (!p.semExcl) push('bad', 'Relatório de SGB: confirme que não há situação que exclua o diagnóstico.');
+      if (!p.declaraCI) push('warn', 'Declaração de ausência de contraindicações não marcada no relatório.');
+      if (!d.paciente.sexo) push('warn', 'Informe o sexo do paciente (campo do relatório).');
+      if (!kgOf(p)) push('bad', 'Informe o peso (passo 5) para calcular os frascos de imunoglobulina.');
+      if (p.hughes === '') push('bad', 'Informe a escala de incapacidade (o PCDT inclui só doença moderada a grave, 3 a 6).');
+      else if (+p.hughes < 3) push('bad', `Escala de incapacidade ${p.hughes}: doença leve (0–2) não é incluída no PCDT.`);
+      if (!p.inicio) push('bad', 'Informe a data de início dos sintomas (o PCDT exige menos de 8 semanas de evolução).');
+      else if (p.semanas != null && p.semanas >= 8) push('bad', `${p.semanas} semanas de evolução: acima de 8 semanas é critério de exclusão.`);
+      else if (p.semanas != null) push('ok', `${p.semanas} semana(s) de evolução (< 8).`);
+      if (!p.semIR) push('bad', 'Insuficiência renal é critério de exclusão da imunoglobulina no PCDT.');
+      if (!p.liqProt && !p.liqCel && !p.nEnmg) push('bad', 'Marque os achados do líquor e/ou da ENMG (a Farmácia do Paraná exige o laudo, validade 6 meses).');
+      push('info', 'Imunoglobulina 0,4 g/kg/dia IV por 2 a 5 dias. Checar creatinina, ureia e IgA sérica.');
+    },
+    anamnese(d) {
+      const p = d.prot; const s = [];
+      s.push(`Síndrome de Guillain-Barré${p.forma ? ' (' + p.forma + ')' : ''}, CID G61.0.`);
+      if (p.quadro) s.push(`${p.quadro.replace(/\.$/, '')}.`);
+      if (p.inicio) s.push(`Início dos sintomas em ${fmt(p.inicio)}${p.semanas != null ? ` (${p.semanas} semana${p.semanas === 1 ? '' : 's'} de evolução)` : ''}.`);
+      if (p.hughes !== '') s.push(`Escala de incapacidade ${p.hughes}${+p.hughes >= 3 ? ' (doença moderada a grave)' : ''}.`);
+      const ex = [p.liq ? 'líquor com dissociação proteino-citológica' : p.liqProt ? 'líquor com proteína elevada' : '', p.enmg ? 'ENMG típica' : p.nEnmg ? 'ENMG com alterações sugestivas' : ''].filter(Boolean);
+      if (ex.length) s.push(`Exames: ${ex.join(' e ')}.`);
+      if (p.semIR) s.push('Sem insuficiência renal.');
+      const r = p.medsSel.map((k) => p.esq[k].resumo).join(' + ');
+      if (r) s.push(`Solicito ${r}${kgOf(p) ? ` (peso ${kgOf(p)} kg)` : ''}, conforme PCDT SGB (Portaria Conjunta nº 15/2020).`);
+      return s.join(' ');
+    },
+    receita(d) {
+      const lines = this.meds(d.prot);
+      if (!lines.length) return kgOf(d.prot) ? 'Marque a imunoglobulina no passo 3.' : 'Informe o peso do paciente para calcular a imunoglobulina.';
+      return receitaBase(d, lines, 'USO INTRAVENOSO — ADMINISTRAÇÃO EM AMBIENTE HOSPITALAR');
+    },
+    infos: [
+      'Exigências da Farmácia do Paraná para G61.0 (consulta de 08/12/2026): inicial = LME + prescrição + laudo de ENMG e/ou líquor (6 meses) + Relatório Médico Específico para SGB + TER do PCDT de SGB. Adequação e renovação: os mesmos, sem o TER.',
+      'PCDT 2020: inclui doença moderada a grave (escala de incapacidade 3–6) com menos de 8 semanas de evolução; exclui insuficiência renal e contraindicação à imunoglobulina.',
+      'Dose: 0,4 g/kg/dia IV por 2 a 5 dias. Apresentação na Farmácia do Paraná: imunoglobulina 5 g (CEAF).',
+    ],
+  };
+
+  // =====================================================================
+  // DOR CRÔNICA INTRATÁVEL (R52.1) — Programa Paraná Sem Dor (SESA-PR)
+  // =====================================================================
+  const LME_PSD_URL = DOC_URL('a17e85a1-ae8f-411d-8602-b66b01fa3bbe');
+  const TER_PSD_URL = DOC_URL('427ae1de-b7f1-407f-8d10-de673ea564f6');
+  Object.assign(P, {
+    cod30: C('Codeína 30 mg (comprimido)', 'comprimidos'), codsol: C('Codeína 3 mg/mL solução oral (frasco de 120 mL)', 'frascos de 120 mL'),
+    gbp300: C('Gabapentina 300 mg (cápsula)', 'cápsulas'), met10: C('Metadona 10 mg (comprimido)', 'comprimidos'),
+    mor10: C('Morfina 10 mg (comprimido)', 'comprimidos'), mor30: C('Morfina 30 mg (comprimido)', 'comprimidos'),
+  });
+  const ESQ_DOR = {
+    codeina: [
+      { id: 'c30x4', label: '30 mg 6/6h (120 mg/dia)', resumo: 'codeína 30 mg 6/6h', mgdia: 120, lines: [L('cod30', rep(120), 'Codeína 30 mg, comprimido', 'Tomar 1 comprimido por via oral de 6/6 horas. Uso contínuo.')] },
+      { id: 'c30x6', label: '30 mg 4/4h (180 mg/dia)', resumo: 'codeína 30 mg 4/4h', mgdia: 180, lines: [L('cod30', rep(180), 'Codeína 30 mg, comprimido', 'Tomar 1 comprimido por via oral de 4/4 horas. Uso contínuo.')] },
+      { id: 'c60x4', label: '60 mg 6/6h (240 mg/dia)', resumo: 'codeína 60 mg 6/6h', mgdia: 240, lines: [L('cod30', rep(240), 'Codeína 30 mg, comprimido', 'Tomar 2 comprimidos por via oral de 6/6 horas. Uso contínuo.')] },
+      { id: 'c60x6', label: '60 mg 4/4h (360 mg/dia — máximo)', resumo: 'codeína 60 mg 4/4h', mgdia: 360, lines: [L('cod30', rep(360), 'Codeína 30 mg, comprimido', 'Tomar 2 comprimidos por via oral de 4/4 horas. Uso contínuo.')] },
+      { id: 'cs30x4', label: 'Solução 3 mg/mL — 30 mg (10 mL) 6/6h', resumo: 'codeína solução oral 30 mg 6/6h', mgdia: 120, lines: [L('codsol', rep(10), 'Codeína 3 mg/mL, solução oral, frasco de 120 mL', 'Tomar 10 mL (30 mg) por via oral de 6/6 horas. Uso contínuo.')] },
+    ],
+    gabapentina: [
+      { id: 'gtit', label: 'Titulação: 300 mg à noite (D1) → 300 mg 12/12h (D2) → 300 mg 8/8h', resumo: 'gabapentina em titulação até 300 mg 8/8h', lines: [L('gbp300', [87, 90, 90, 90, 90, 90], 'Gabapentina 300 mg, cápsula', '1º dia: 1 cápsula à noite; 2º dia: 1 cápsula de 12/12 horas; a partir do 3º dia:\n   1 cápsula de 8/8 horas. Uso contínuo.')] },
+      ...[[1, 300], [2, 600], [3, 900], [4, 1200]].map(([n, mg]) => ({ id: 'g' + mg, label: `${mg} mg 8/8h (${(mg * 3).toLocaleString('pt-BR')} mg/dia)${n > 1 ? ` — ${n} cáps` : ''}`, resumo: `gabapentina ${mg} mg 8/8h`,
+        lines: [L('gbp300', rep(n * 90), 'Gabapentina 300 mg, cápsula', `Tomar ${n === 1 ? '1 cápsula' : n + ' cápsulas'} por via oral de 8/8 horas. Uso contínuo.`)] })),
+    ],
+    morfina: [
+      { id: 'm10x6', label: '10 mg 4/4h (60 mg/dia)', resumo: 'morfina 10 mg 4/4h', mgdia: 60, lines: [L('mor10', rep(180), 'Morfina 10 mg, comprimido', 'Tomar 1 comprimido por via oral de 4/4 horas. Uso contínuo.')] },
+      { id: 'm10x4', label: '10 mg 6/6h (40 mg/dia)', resumo: 'morfina 10 mg 6/6h', mgdia: 40, lines: [L('mor10', rep(120), 'Morfina 10 mg, comprimido', 'Tomar 1 comprimido por via oral de 6/6 horas. Uso contínuo.')] },
+      { id: 'm20x6', label: '20 mg 4/4h (120 mg/dia)', resumo: 'morfina 20 mg 4/4h', mgdia: 120, lines: [L('mor10', rep(360), 'Morfina 10 mg, comprimido', 'Tomar 2 comprimidos por via oral de 4/4 horas. Uso contínuo.')] },
+      { id: 'm30x6', label: '30 mg 4/4h (180 mg/dia)', resumo: 'morfina 30 mg 4/4h', mgdia: 180, lines: [L('mor30', rep(180), 'Morfina 30 mg, comprimido', 'Tomar 1 comprimido por via oral de 4/4 horas. Uso contínuo.')] },
+      { id: 'm60x6', label: '60 mg 4/4h (360 mg/dia)', resumo: 'morfina 60 mg 4/4h', mgdia: 360, lines: [L('mor30', rep(360), 'Morfina 30 mg, comprimido', 'Tomar 2 comprimidos por via oral de 4/4 horas. Uso contínuo.')] },
+    ],
+    metadona: [
+      { id: 'd5x2', label: '5 mg 12/12h (½ cp — 10 mg/dia)', resumo: 'metadona 5 mg 12/12h', mgdia: 10, lines: [L('met10', rep(30), 'Metadona 10 mg, comprimido', 'Tomar ½ comprimido por via oral de 12/12 horas. Uso contínuo.')] },
+      { id: 'd10x2', label: '10 mg 12/12h (20 mg/dia)', resumo: 'metadona 10 mg 12/12h', mgdia: 20, lines: [L('met10', rep(60), 'Metadona 10 mg, comprimido', 'Tomar 1 comprimido por via oral de 12/12 horas. Uso contínuo.')] },
+      { id: 'd10x3', label: '10 mg 8/8h (30 mg/dia)', resumo: 'metadona 10 mg 8/8h', mgdia: 30, lines: [L('met10', rep(90), 'Metadona 10 mg, comprimido', 'Tomar 1 comprimido por via oral de 8/8 horas. Uso contínuo.')] },
+      { id: 'd20x3', label: '20 mg 8/8h (60 mg/dia)', resumo: 'metadona 20 mg 8/8h', mgdia: 60, lines: [L('met10', rep(180), 'Metadona 10 mg, comprimido', 'Tomar 2 comprimidos por via oral de 8/8 horas. Uso contínuo.')] },
+    ],
+  };
+  const DOR_MEDS = [['gabapentina', 'Gabapentina', '300 mg — dor neuropática'], ['codeina', 'Codeína', '30 mg ou solução 3 mg/mL'],
+    ['morfina', 'Morfina', '10 e 30 mg — Notificação A'], ['metadona', 'Metadona', '10 mg — Notificação A']];
+  const OPIOIDES = ['codeina', 'morfina', 'metadona'], NOTIF_A = ['morfina', 'metadona'];
+  const dorM = multiProt('dor', DOR_MEDS, ESQ_DOR);
+  const DOR = {
+    id: 'dor',
+    nome: 'Dor crônica intratável (R52.1) — Programa Paraná Sem Dor: gabapentina, codeína, morfina, metadona',
+    cids: [{ cid: 'R52.1', diag: 'Dor crônica intratável' }],
+    protocolo: 'Programa Paraná Sem Dor (SESA-PR)',
+    consultadoEm: '2026-12-08',
+    pdfs: { lmepsd: 'LME_PSD', ter: 'TER_PSD' }, fill: { lmepsd: 'fillLmePSD', ter: 'fillTerPSD' }, labels: { lmepsd: 'LME do Paraná Sem Dor', ter: 'TER do Paraná Sem Dor' },
+    medsHTML: `
+      <div class="grid">
+        ${dorM.medsBlock}
+        <div class="c12"><div class="muted-box" id="dorQtd"></div></div>
+        <div class="c12"><div class="small">Morfina e metadona injetáveis também estão no Programa Paraná Sem Dor, mas exigem justificativa e não foram incluídas aqui.</div></div>
+      </div>`,
+    clinicoHTML: `
+      <div class="grid">
+        <div class="c4"><label>Tipo de dor <span class="req">*</span></label><select id="dorTipo"><option value="">—</option><option value="neuro">Neuropática</option><option value="noci">Nociceptiva</option><option value="mista">Mista</option></select></div>
+        <div class="c4"><label>Intensidade (EVA 0–10) <span class="req">*</span></label><input type="number" id="dorEva" min="0" max="10"></div>
+        <div class="c4"><label>Tempo de dor</label><input type="text" id="dorTempo" placeholder="ex.: 2 anos"></div>
+        <div class="c8"><label>Etiologia / localização</label><input type="text" id="dorEtio" placeholder="ex.: neuropatia diabética dolorosa em membros inferiores"></div>
+        <div class="c4"><label>CID secundário (doença de base)</label><input type="text" id="dorCidSec" placeholder="ex.: E11.4" maxlength="6"></div>
+        <div class="c12"><div class="opts">
+          <label><input type="checkbox" id="dorMais30" checked> Dor há mais de 30 dias</label>
+          <label><input type="checkbox" id="dorRefrat" checked> Opioide: refratário a outros fármacos (listar em "Tratamentos prévios")</label></div></div>
+      </div>`,
+    clearIds: ['dorEva', 'dorTempo', 'dorEtio', 'dorCidSec'],
+    clearSelects: ['dorTipo'],
+    read() {
+      const p = Object.assign(dorM.readSel(), { tipoDor: v('dorTipo'), eva: v('dorEva'), tempo: v('dorTempo'), etio: v('dorEtio'), cidSec: v('dorCidSec'), mais30: chk('dorMais30'), refrat: chk('dorRefrat') });
+      p.temOpioide = p.medsSel.some((k) => OPIOIDES.includes(k));
+      const mor = p.medsSel.includes('morfina') && p.esq.morfina.mgdia, met = p.medsSel.includes('metadona') && p.esq.metadona.mgdia;
+      // texto livre que vai no canto do campo 11 da LME do Paraná Sem Dor
+      p.anamExtra = [{ neuro: 'Dor crônica de caráter neuropático.', noci: 'Dor crônica de caráter nociceptivo.', mista: 'Dor crônica de caráter misto.' }[p.tipoDor] || '',
+        p.etio ? p.etio.replace(/\.$/, '') + '.' : '', p.tempo ? `Dor há ${p.tempo}.` : '',
+        mor > 360 ? `Morfina ${mor} mg/dia: dor refratária às doses menores.` : '', met > 120 ? `Metadona ${met} mg/dia: dor refratária às doses menores.` : ''].filter(Boolean).join(' ');
+      return p;
+    },
+    ui(p) { dorM.uiSel(p, 'dorQtd'); },
+    meds(p) { return dorM.meds(p); },
+    docs(tipo) {
+      const presc = { id: 'presc', nome: 'Prescrição médica (codeína/gabapentina: controle especial 2 vias; morfina/metadona: Notificação de Receita A)', validade: 0, validadeTxt: '30 dias', gerado: 'receita' };
+      const lme = { id: 'lmepsd', nome: 'LME do Programa Paraná Sem Dor (modelo próprio do programa)', validade: 3, gerado: 'lmepsd' };
+      const ter = { id: 'terpsd', nome: 'Termo de Esclarecimento e Responsabilidade (TER) do Programa Paraná Sem Dor', validade: 3, gerado: 'ter' };
+      return tipo === 'inicial' ? [presc, lme, ter] : [presc, lme];
+    },
+    outputs(tipo) { return tipo === 'inicial' ? ['lmepsd', 'ter'] : ['lmepsd']; },
+    alerts(d, push) {
+      const p = d.prot, s = p.medsSel, has = (k) => s.includes(k);
+      if (s.length > 6) push('bad', 'A LME do Paraná Sem Dor comporta no máximo 6 linhas.');
+      if (p.temOpioide && p.refrat && !d.tratPrevioTexto) push('warn', 'Opioide refratário: liste em "Tratamentos prévios" os fármacos já usados (vai no QUAIS e no item 12 da LME).');
+      if (p.anamExtra.length > 260) push('warn', 'Etiologia/justificativa longa: o espaço livre no campo 11 da LME do Paraná Sem Dor é pequeno — resuma.');
+      if (!s.length) { push('bad', 'Marque o(s) medicamento(s).'); return; }
+      const op = s.filter((k) => OPIOIDES.includes(k));
+      if (op.length > 1) push('bad', `Associação de opioides não permitida (${op.join(' + ')}): escolha só um.`);
+      if (!p.tipoDor) push('warn', 'Informe o tipo de dor (vai na justificativa da LME).');
+      if (p.eva === '') push('warn', 'Informe a intensidade da dor (EVA).');
+      if (has('gabapentina') && p.tipoDor === 'noci') push('warn', 'Gabapentina é indicada para dor neuropática — confira o tipo de dor.');
+      const mor = has('morfina') && p.esq.morfina.mgdia, met = has('metadona') && p.esq.metadona.mgdia;
+      if (mor > 360 || met > 120) push('warn', 'Morfina > 360 mg/dia ou metadona > 120 mg/dia VO: a Farmácia do Paraná exige justificativa na anamnese da LME.');
+      if (s.some((k) => NOTIF_A.includes(k))) push('warn', 'Morfina e metadona são Lista A1: exigem Notificação de Receita A (amarela) à parte. Elas não saem na receita gerada aqui.');
+      if (has('codeina') || has('gabapentina')) push('info', 'Codeína e gabapentina: receita de controle especial em 2 vias, validade de 30 dias.');
+      push('info', 'R52.1 usa a LME própria do Programa Paraná Sem Dor (sai no pacote, já preenchida). O campo 11 dela tem itens fixos: dor > 30 dias, EVA, refratariedade e quais fármacos.');
+    },
+    anamnese(d) {
+      const p = d.prot; const s = [];
+      s.push(`Dor crônica intratável${{ neuro: ' de caráter neuropático', noci: ' de caráter nociceptivo', mista: ' de caráter misto' }[p.tipoDor] || ''}, CID R52.1.`);
+      if (p.etio) s.push(`${p.etio.replace(/\.$/, '')}.`);
+      if (p.tempo) s.push(`Dor há ${p.tempo}.`);
+      if (p.eva !== '') s.push(`Intensidade EVA ${p.eva}/10.`);
+      if (d.tratPrevioTexto) s.push(`Tratamentos prévios: ${d.tratPrevioTexto}.`);
+      const r = p.medsSel.map((k) => p.esq[k].resumo).join(' + ');
+      if (r) s.push(`Solicito ${r}, conforme Programa Paraná Sem Dor.`);
+      return s.join(' ');
+    },
+    receita(d) {
+      const p = d.prot; const all = this.meds(p);
+      if (!all.length) return 'Marque o(s) medicamento(s) no passo 3.';
+      const lines = all.filter((l) => !NOTIF_A.includes(l.med));
+      if (!lines.length) return 'Morfina e metadona são Lista A1: prescrever em Notificação de Receita A (amarela), que não é gerada aqui.';
+      return receitaBase(d, lines, 'USO ORAL');
+    },
+    infos: [
+      'Na Farmácia do Paraná, R52.1 é atendido pelo Programa Paraná Sem Dor (consulta de 08/12/2026): codeína 30 mg e solução 3 mg/mL, gabapentina 300 mg, metadona 10 mg e 10 mg/mL injetável, morfina 10 e 30 mg e 10 mg/mL injetável.',
+      'Inicial: prescrição + LME do Programa Paraná Sem Dor (validade 3 meses, modelo próprio) + TER do programa. Justificativa na anamnese para morfina/metadona injetável, morfina > 360 mg/dia VO ou metadona > 120 mg/dia VO.',
+      'Associações não permitidas: morfina + metadona, codeína + morfina, codeína + metadona.',
+      'Morfina e metadona: Notificação de Receita A (amarela). Codeína e gabapentina: receita de controle especial.',
+    ],
+  };
+
   window.LME_CONFIG = {
     servico: { cnes: '2781859', estabelecimento: 'Hospital Universitário de Londrina', local: 'Londrina - PR' },
     // Preceptores (nome, CRM, CNS) — aparecem na lista de seleção do passo 6
@@ -1614,9 +2208,11 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
       { nome: 'Luis Sidônio Teixeira da Silva', crm: '11363', cns: '701208075753217', uf: 'PR' },
       { nome: 'Juliana Passos de Almeida', crm: '40227', cns: '702106707375598', uf: 'PR' },
       { nome: 'Milena Gerke Sampaio', crm: '35342', cns: '704306575285591', uf: 'PR' },
+      { nome: 'Gabriel Rodrigues Espelho Rossi', crm: '40543', cns: '700807966318785', uf: 'PR' },
+      { nome: 'Lucio Baena de Melo', crm: '16303', cns: '709602612264574', uf: 'PR' },
     ],
   };
-  window.LME_PROTOCOLS = { [EM.id]: EM, [DA.id]: DA, [DP.id]: DP, [EPI.id]: EPI };
+  window.LME_PROTOCOLS = { [EM.id]: EM, [DA.id]: DA, [DP.id]: DP, [EPI.id]: EPI, [MG.id]: MG, [SGB.id]: SGB, [DOR.id]: DOR };
 })();
 </script>
 
@@ -1635,7 +2231,7 @@ function daysBetween(a,b){return Math.round((Date.parse(b)-Date.parse(a))/864e5)
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2200)}
 function safeLS(fn){try{return fn()}catch(e){return null}}
 const num=id=>parseFloat(String(val(id)).replace(',','.'));
-const LABELS={lme:'Só a LME (editável no Acrobat)',rel:'Só o Relatório Específico',ter:'Só o TER',meem:'Só o MEEM',cdr:'Só o CDR'};
+const LABELS={lme:'Só a LME (editável no Acrobat)',rel:'Só o Relatório Específico',ter:'Só o TER',meem:'Só o MEEM',cdr:'Só o CDR',lmepsd:'Só a LME do Paraná Sem Dor'};
 
 Object.values(PROTS).forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.nome;$('prot').appendChild(o)});
 $('dataSol').value=todayISO();
@@ -1648,7 +2244,7 @@ function loadProtocol(){
   if(p.cidPadrao)$('cid').value=p.cidPadrao;
   $('protMeds').innerHTML=p.medsHTML; $('protClin').innerHTML=p.clinicoHTML;
   if(p.init)p.init();
-  $('singleBtns').innerHTML='';
+  $('singleBtns').innerHTML='';$('singleBtns')._k=null;
   renderDocs(); update();
 }
 
@@ -1768,7 +2364,9 @@ function update(){
   const outs=p.outputs(tipo,data.prot); const bk=outs.join();
   if($('singleBtns')._k!==bk){$('singleBtns')._k=bk;$('singleBtns').innerHTML=outs.map(k=>`<button class="btn sec" data-k="${k}">${k==='lme'?LABELS.lme:'Só: '+((p.labels&&p.labels[k])||LABELS[k].replace('Só o ','').replace('Só a ',''))}</button>`).join('');
     $('singleBtns').querySelectorAll('button').forEach(b=>b.onclick=()=>gen(b.dataset.k));}
-  $('bPack').textContent=`Baixar pacote (${outs.map(k=>({lme:'LME',rel:'Relatório',ter:'TER',meem:'MEEM',cdr:'CDR'})[k]).join(' + ')})`;
+  $('bPack').classList.toggle('hide',!outs.length);
+  $('bPack').textContent=outs.length>1?`Baixar pacote (${outs.map(k=>({lme:'LME',lmepsd:'LME',rel:'Relatório',ter:'TER',meem:'MEEM',cdr:'CDR'})[k]).join(' + ')})`:`Gerar ${({lme:'LME',lmepsd:'LME',rel:'Relatório',ter:'TER',meem:'MEEM',cdr:'CDR'})[outs[0]]||''}`;
+  if(!outs.length)$('singleBtns').innerHTML='<p class="small" style="margin:8px 0 0">Este protocolo usa formulários próprios da SESA-PR: imprima os modelos pelos links da lista de documentos.</p>';
   window._last={data,A};
 }
 
